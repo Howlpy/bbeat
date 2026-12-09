@@ -1,6 +1,11 @@
 package wtf.howl.bbeat;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.media.AudioManager;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -18,9 +23,30 @@ public class BbeatAutoPlugin extends Plugin {
     private static BbeatAutoPlugin activePlugin;
     private static JSObject pendingAction;
 
+    // Android emite ACTION_AUDIO_BECOMING_NOISY justo antes de que el audio pase
+    // al altavoz (cascos con cable o Bluetooth desconectados). El WebView no
+    // pausa por su cuenta, así que lo reenviamos al reproductor como 'pause'.
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) return;
+            JSObject data = new JSObject();
+            data.put("action", "pause");
+            notifyListeners("action", data, true);
+        }
+    };
+    private boolean noisyRegistered = false;
+
     @Override
     public void load() {
         activePlugin = this;
+        ContextCompat.registerReceiver(
+            getContext(),
+            noisyReceiver,
+            new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        );
+        noisyRegistered = true;
         getContext().startService(new Intent(getContext(), BbeatAutoService.class));
         if (pendingAction != null) {
             notifyListeners("action", pendingAction, true);
@@ -31,6 +57,13 @@ public class BbeatAutoPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         if (activePlugin == this) activePlugin = null;
+        if (noisyRegistered) {
+            try {
+                getContext().unregisterReceiver(noisyReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            noisyRegistered = false;
+        }
         super.handleOnDestroy();
     }
 

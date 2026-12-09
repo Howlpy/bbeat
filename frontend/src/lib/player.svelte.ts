@@ -3,7 +3,7 @@ import { offline } from './offline.svelte';
 import { streamUrlFor } from './audioSupport';
 import { net, onNetChange, probe } from './net.svelte';
 import { toast, UNAVAILABLE_MSG } from './toast.svelte';
-import { media } from './media';
+import { media, watchAudioOutputLoss } from './media';
 import { advance, breakContinuity, newListen, type ListenState } from './listen';
 
 const VOLUME_KEY = "bbeat:volume";
@@ -117,6 +117,8 @@ class PlayerState {
   private failStreak = 0;
   /** Pista ya pasada de streaming a local por recoverFromDeadStream (evita doble disparo). */
   private recoveredId: number | null = null;
+  /** Vigilancia de salidas de audio (navegador) ya registrada. */
+  private outputWatchSet = false;
 
   private cancelPendingPause() {
     if (this.pendingPauseTimer !== null) {
@@ -134,6 +136,13 @@ class PlayerState {
 
   attach(a: HTMLAudioElement, b: HTMLAudioElement) {
     this.els = [a, b];
+    // Cascos desconectados: parar antes de que suene por el altavoz.
+    if (!this.outputWatchSet) {
+      this.outputWatchSet = true;
+      watchAudioOutputLoss(() => {
+        if (this.isPlaying) this.pauseExplicit();
+      });
+    }
     for (const el of this.els) {
       el.volume = this.effectiveVolume;
       el.preload = 'auto';

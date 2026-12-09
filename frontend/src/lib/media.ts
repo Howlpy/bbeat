@@ -102,3 +102,45 @@ export const media = {
     AutoSession.setQueue({ items: nativeItems, currentIndex: currentIndex - start }).catch(() => {});
   }
 };
+
+/**
+ * Navegador: avisa cuando parece que se ha desconectado una salida de audio
+ * (cascos, altavoz Bluetooth...). En la app nativa no hace falta: Android
+ * manda ACTION_AUDIO_BECOMING_NOISY y BbeatAuto lo convierte en 'pause'.
+ *
+ * Sin permiso de micrófono los navegadores ocultan los ids de los dispositivos;
+ * en ese caso no se puede saber si el cambio es una conexión o una desconexión
+ * y avisamos igual: mejor pausar de más que sonar por la calle.
+ */
+export function watchAudioOutputLoss(onLost: () => void) {
+  if (NATIVE || typeof navigator === 'undefined') return;
+  const md = navigator.mediaDevices;
+  if (!md?.enumerateDevices || !md.addEventListener) return;
+
+  const audioKeys = async (): Promise<string[] | null> => {
+    try {
+      return (await md.enumerateDevices())
+        .filter((d) => d.kind === 'audiooutput' || d.kind === 'audioinput')
+        .map((d) => `${d.kind}:${d.deviceId}:${d.groupId}`);
+    } catch {
+      return null;
+    }
+  };
+  // Sin permiso, deviceId viene vacío: no hay forma de distinguir dispositivos.
+  const redacted = (keys: string[]) => keys.length === 0 || keys.some((k) => /^[^:]+::/.test(k));
+
+  let known: string[] | null = null;
+  audioKeys().then((k) => (known = k));
+
+  md.addEventListener('devicechange', async () => {
+    const prev = known;
+    const next = await audioKeys();
+    known = next;
+    if (!next) return;
+    if (!prev || redacted(prev) || redacted(next)) {
+      onLost();
+      return;
+    }
+    if (prev.some((k) => !next.includes(k))) onLost();
+  });
+}
