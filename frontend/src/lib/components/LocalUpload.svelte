@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Check, Clock, FolderOpen, Loader2, X } from 'lucide-svelte';
   import { api, type Album, formatBytes } from '$lib/api';
+  import { cleanName, collectAudio } from '$lib/audioFiles';
 
   let { albums = [], onuploaded }: { albums?: Album[]; onuploaded?: () => void } = $props();
 
@@ -20,18 +21,41 @@
   let targetAlbumId = $state<number | null>(null);
   let uploading = $state(false);
 
-  const AUDIO_EXT_RE = /\.(mp3|flac|ogg|opus|m4a|aac|wav)$/i;
+  let reading = $state(false);
+  let notices = $state<string[]>([]);
 
-  function cleanName(name: string): string {
-    return name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+  async function addFiles(list: FileList | File[]) {
+    // Copia antes de cualquier await: el FileList del input se vacía al
+    // resetear input.value.
+    const picked = Array.from(list);
+    if (!picked.length) return;
+    reading = true;
+    try {
+      const { files, ignored, errors } = await collectAudio(picked);
+      items = [
+        ...items,
+        ...files.map((file) => ({ file, title: cleanName(file.name), status: 'pending' as const }))
+      ];
+      const msgs = [...errors];
+      if (ignored.length) {
+        msgs.push(
+          `No son audio y no se subirán: ${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? ` y ${ignored.length - 5} más` : ''}`
+        );
+      }
+      notices = msgs;
+    } catch (e) {
+      notices = [e instanceof Error ? e.message : String(e)];
+    } finally {
+      reading = false;
+    }
   }
 
-  function addFiles(list: FileList | File[]) {
-    const arr = Array.from(list).filter((f) => AUDIO_EXT_RE.test(f.name));
-    items = [
-      ...items,
-      ...arr.map((file) => ({ file, title: cleanName(file.name), status: 'pending' as const }))
-    ];
+  function uploadError(e: unknown): string {
+    const msg = e instanceof Error ? e.message : String(e);
+    // Cloudflare (delante de bbeat.howl.wtf) corta los cuerpos de más de
+    // 100 MB con un 413 en HTML, antes de llegar al servidor.
+    if (msg.startsWith('413')) return 'Demasiado grande para el proxy (máx. 100 MB por fichero)';
+    return msg;
   }
 
   function onDrop(e: DragEvent) {
@@ -76,7 +100,7 @@
           items[i] = {
             ...items[i],
             status: 'failed',
-            error: e instanceof Error ? e.message : String(e)
+            error: uploadError(e)
           };
         }
       }
@@ -103,15 +127,34 @@
     ondragleave={() => (dragOver = false)}
     ondrop={onDrop}
   >
-    <input type="file" multiple accept="audio/*" class="hidden" onchange={onPick} />
+    <input
+      type="file"
+      multiple
+      accept="audio/*,.zip,application/zip,application/x-zip-compressed"
+      class="hidden"
+      onchange={onPick}
+    />
     <div class="mx-auto mb-2 grid size-12 place-items-center rounded-full bg-surface-2 text-fg-muted">
       <FolderOpen size={22} />
     </div>
     <p class="mt-2 text-sm">
       Arrastra ficheros aquí o <span class="text-accent underline">elige del disco</span>
     </p>
-    <p class="mt-1 text-xs text-fg-subtle">mp3 · flac · ogg · opus · m4a · aac · wav</p>
+    <p class="mt-1 text-xs text-fg-subtle">mp3 · flac · ogg · opus · m4a · aac · wav · o un .zip con ellas</p>
+    {#if reading}
+      <p class="mt-2 flex items-center justify-center gap-1.5 text-xs text-fg-muted">
+        <Loader2 size={12} class="animate-spin" /> Leyendo ficheros…
+      </p>
+    {/if}
   </label>
+
+  {#if notices.length}
+    <ul class="space-y-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-danger/80">
+      {#each notices as n}
+        <li>{n}</li>
+      {/each}
+    </ul>
+  {/if}
 
   {#if items.length > 0}
     <!-- Overrides -->
@@ -249,7 +292,7 @@
     <div class="flex flex-wrap gap-2">
       <button
         onclick={uploadAll}
-        disabled={uploading || (mode === 'existing' && !targetAlbumId)}
+        disabled={uploading || reading || (mode === 'existing' && !targetAlbumId)}
         class="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-fg hover:bg-accent-hover disabled:opacity-50 min-h-11 sm:min-h-10"
       >
         {uploading ? 'Subiendo…' : `Subir ${items.filter((x) => x.status !== 'done').length} ${items.length === 1 ? 'fichero' : 'ficheros'}`}
