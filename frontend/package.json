@@ -10,6 +10,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "preview:https": "BBEAT_HTTPS=1 vite preview --host 0.0.0.0",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
     "build:native": "BBEAT_NATIVE=1 BBEAT_BUILD_DIR=build-native vite build",
     "sync:android": "npm run build:native && cap sync android",
     "apk": "npm run sync:android && cd android && ./gradlew assembleRelease"
@@ -27,7 +28,8 @@
     "svelte-check": "^4.1.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "vitest": "^3.2.4"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

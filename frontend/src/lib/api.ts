@@ -633,7 +633,9 @@ export const api = {
     if (opts.as_single) fd.append('as_single', 'true');
     return json<{ ok: boolean; track_id: number; title: string; artist: string; album: string }>(
       '/api/library/upload',
-      { method: 'POST', body: fd, timeoutMs: 120_000 }
+      // 2 min de base más 1 s por cada 50 KB: con un tope fijo, un FLAC
+      // grande desde una conexión de subida lenta se cortaba a medias.
+      { method: 'POST', body: fd, timeoutMs: 120_000 + Math.ceil(file.size / 50_000) * 1000 }
     );
   },
   listJobs: (limit = 100) =>
