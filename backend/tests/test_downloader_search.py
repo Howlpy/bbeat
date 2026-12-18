@@ -70,3 +70,25 @@ def test_no_album_search_when_album_equals_title(monkeypatch):
 
     assert result.file_path is None
     assert not any("FILIPENSES" in q for q in FakeYDL.queries)
+
+
+def test_uses_ytdlp_default_player_clients(monkeypatch):
+    """Forzar player_client=web,android deja a YouTube sin formatos de audio
+    ("Requested format is not available") en álbumes enteros: ni la búsqueda
+    ni la descarga deben fijar el cliente."""
+    seen: list[dict] = []
+
+    class SpyYDL(FakeYDL):
+        def __init__(self, opts):
+            seen.append(opts)
+            super().__init__(opts)
+
+    FakeYDL.queries, FakeYDL.downloaded = [], []
+    monkeypatch.setattr(downloader, "YoutubeDL", SpyYDL)
+    result = downloader.download_with_ytdlp(_meta())
+
+    assert result.file_path is not None
+    result.file_path.unlink()
+    assert any("format" in o for o in seen)  # llegó a descargar
+    for opts in seen:
+        assert "player_client" not in opts.get("extractor_args", {}).get("youtube", {})

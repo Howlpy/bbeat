@@ -388,7 +388,10 @@ def download_with_ytdlp(
 
     # ─── Pasada 1: extraer info sin descargar ───
     # ignoreerrors=True para que si UN candidato falla, no aborte todo el batch.
-    # player_client web+android: si "web" da "not available", "android" suele funcionar.
+    # Sin "player_client": se usan los clientes por defecto de yt-dlp, igual que
+    # en la descarga directa. Forzar web+android hacía que YouTube no devolviera
+    # formatos de audio ("Requested format is not available") y fallaban álbumes
+    # enteros; los clientes por defecto los actualiza yt-dlp cuando YouTube cambia.
     resolve_opts = {
         "quiet": True,
         "no_warnings": True,
@@ -398,7 +401,6 @@ def download_with_ytdlp(
         "default_search": "ytsearch8",
         "socket_timeout": 30,
         "ignoreerrors": True,
-        "extractor_args": {"youtube": {"player_client": ["web", "android"]}},
         "js_runtimes": JS_RUNTIMES,
     }
     artist_norm = _norm_text(meta.primary_artist)
@@ -504,7 +506,6 @@ def download_with_ytdlp(
         "postprocessors": postprocessors,
         "concurrent_fragment_downloads": 1,
         "socket_timeout": 30,
-        "extractor_args": {"youtube": {"player_client": ["web", "android"]}},
         "js_runtimes": JS_RUNTIMES,
     }
     hook = _build_ytdlp_progress_hook(progress_cb)
