@@ -14,5 +14,8 @@ email-validator==2.2.0
 
 spotifyscraper==3.9.2
 mutagen==1.47.0
-yt-dlp==2026.12.12
+# [default] trae yt-dlp-ejs, el script que resuelve los desafios JS de YouTube
+# (firma y "n") con node. Sin el, yt-dlp solo saca audio de un cliente de
+# respaldo y hay pistas que fallan con "unable to download video data".
+yt-dlp[default]==2026.12.12
 Pillow==12.2.0

@@ -26,6 +26,10 @@ COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
 
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+# yt-dlp necesita node Y yt-dlp-ejs para resolver los desafíos JS de YouTube.
+# Si falta cualquiera de los dos las descargas fallan en silencio, pista a
+# pista; mejor que rompa el build.
+RUN node --version && python -c "import yt_dlp_ejs"
 
 COPY backend/ /app/backend/
 COPY --from=frontend-builder /build/build /app/frontend/build
