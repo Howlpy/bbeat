@@ -388,7 +388,11 @@ def download_with_ytdlp(
 
     # ─── Pasada 1: extraer info sin descargar ───
     # ignoreerrors=True para que si UN candidato falla, no aborte todo el batch.
-    # player_client web+android: si "web" da "not available", "android" suele funcionar.
+    # NO fijar `player_client` aquí ni en la descarga: YouTube dejó de servir
+    # audio a los clientes web y android sin token (solo devuelven miniaturas)
+    # y con ellos forzados TODAS las pistas de Spotify fallaban con "Requested
+    # format is not available". Los clientes por defecto de yt-dlp se
+    # actualizan con cada versión y son los que usa la descarga directa.
     resolve_opts = {
         "quiet": True,
         "no_warnings": True,
@@ -398,7 +402,6 @@ def download_with_ytdlp(
         "default_search": "ytsearch8",
         "socket_timeout": 30,
         "ignoreerrors": True,
-        "extractor_args": {"youtube": {"player_client": ["web", "android"]}},
         "js_runtimes": JS_RUNTIMES,
     }
     artist_norm = _norm_text(meta.primary_artist)
@@ -504,7 +507,6 @@ def download_with_ytdlp(
         "postprocessors": postprocessors,
         "concurrent_fragment_downloads": 1,
         "socket_timeout": 30,
-        "extractor_args": {"youtube": {"player_client": ["web", "android"]}},
         "js_runtimes": JS_RUNTIMES,
     }
     hook = _build_ytdlp_progress_hook(progress_cb)
