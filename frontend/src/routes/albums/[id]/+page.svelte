@@ -20,6 +20,7 @@
     X
   } from 'lucide-svelte';
   import { api, type Track, type Album } from '$lib/api';
+  import { auth } from '$lib/auth.svelte';
   import TrackList from '$lib/components/TrackList.svelte';
   import SortSelect from '$lib/components/SortSelect.svelte';
   import { sortTracks, trackMatches, type TrackSort } from '$lib/sort';
@@ -376,6 +377,7 @@
         tracks={visibleTracks}
         showAlbum={isPlaylist && playlistSort === "album"}
         showGenre={playlistSort === "genre"}
+        removeFrom={album.is_mine || auth.user?.is_admin ? album : null}
         onchanged={load}
       />
     {/if}

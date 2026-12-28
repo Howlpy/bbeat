@@ -550,6 +550,25 @@ def add_tracks_to_album(
     return {"added": added, "already": already, "denied": denied}
 
 
+@router.delete("/albums/{album_id}/tracks/{track_id}")
+def remove_track_from_album(
+    album_id: int,
+    track_id: int,
+    user: User = Depends(auth_svc.get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Saca una pista de una playlist/álbum sin borrarla de la biblioteca."""
+    album = session.get(Album, album_id)
+    if album is None:
+        raise HTTPException(404, "álbum no encontrado")
+    if not access_svc.can_mutate_album(album, user):
+        raise HTTPException(403, "no es tuyo")
+    res = library_svc.remove_track_from_album(album_id, track_id)
+    if not res.get("ok"):
+        raise HTTPException(404, res.get("reason", "no encontrado"))
+    return {"ok": True}
+
+
 @router.post("/albums/{album_id}/cover")
 async def upload_album_cover(
     album_id: int,

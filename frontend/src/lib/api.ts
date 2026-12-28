@@ -476,6 +476,12 @@ export const api = {
       }
     ),
 
+  /** Saca la pista de la playlist/álbum; la canción sigue en la biblioteca. */
+  removeTrackFromAlbum: (albumId: number, trackId: number) =>
+    json<{ ok: boolean }>(`/api/library/albums/${albumId}/tracks/${trackId}`, {
+      method: 'DELETE'
+    }),
+
   uploadAlbumCover: async (albumId: number, file: File) => {
     const fd = new FormData();
     fd.append('file', file);

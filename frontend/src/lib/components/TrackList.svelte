@@ -17,6 +17,7 @@
     AlertCircle,
     Play,
     ListMusic,
+    ListX,
     ChevronLeft,
     Check,
     Plus,
@@ -37,6 +38,7 @@
     trailing,
     sectionLabel,
     numberFor,
+    removeFrom,
     onchanged
   }: {
     tracks: Track[];
@@ -52,6 +54,8 @@
     sectionLabel?: (t: Track, i: number) => string | null | undefined;
     /** Número a mostrar con `numbered`; null deja el hueco vacío. Por defecto i + 1. */
     numberFor?: (t: Track, i: number) => number | null;
+    /** Playlist/álbum que se está viendo, si el usuario puede sacar pistas de él. */
+    removeFrom?: Album | null;
     onchanged?: () => void;
   } = $props();
 
@@ -187,6 +191,20 @@
     if (offline.has(t.id)) offline.remove(t.id);
     else offline.download(t);
     closeSheet();
+  }
+
+  async function removeFromList(t: Track) {
+    const list = removeFrom;
+    closeSheet();
+    if (!list) return;
+    try {
+      await api.removeTrackFromAlbum(list.id, t.id);
+      flash(`«${t.title}» quitada de «${list.title}»`);
+      refreshAlbums();
+      onchanged?.();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function deleteTrack(t: Track) {
@@ -337,8 +355,11 @@
         <p class="px-4 pb-2 text-xs text-danger/80">Error: {offline.lastError}</p>
       {/if}
       <div class="my-1 border-t border-line"></div>
+      {#if removeFrom}
+        <button onclick={() => removeFromList(t)} class="flex min-h-12 w-full items-center gap-3 px-4 text-left hover:bg-surface-2"><ListX size={17} /> {removeFrom.kind === 'playlist' ? 'Quitar de esta playlist' : 'Quitar de este álbum'}</button>
+      {/if}
       <button onclick={() => openEdit(t)} class="flex min-h-12 w-full items-center gap-3 px-4 text-left hover:bg-surface-2"><Pencil size={17} /> Editar</button>
-      <button onclick={() => deleteTrack(t)} class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-danger hover:bg-surface-2"><Trash2 size={17} /> Borrar</button>
+      <button onclick={() => deleteTrack(t)} class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-danger hover:bg-surface-2"><Trash2 size={17} /> Borrar de la biblioteca</button>
     </div>
     {:else}
     <div class="border-t border-line text-sm">
