@@ -388,10 +388,11 @@ def download_with_ytdlp(
 
     # ─── Pasada 1: extraer info sin descargar ───
     # ignoreerrors=True para que si UN candidato falla, no aborte todo el batch.
-    # Sin "player_client": se usan los clientes por defecto de yt-dlp, igual que
-    # en la descarga directa. Forzar web+android hacía que YouTube no devolviera
-    # formatos de audio ("Requested format is not available") y fallaban álbumes
-    # enteros; los clientes por defecto los actualiza yt-dlp cuando YouTube cambia.
+    # NO fijar `player_client` aquí ni en la descarga: YouTube dejó de servir
+    # audio a los clientes web y android sin token (solo devuelven miniaturas)
+    # y con ellos forzados TODAS las pistas de Spotify fallaban con "Requested
+    # format is not available". Los clientes por defecto de yt-dlp se
+    # actualizan con cada versión y son los que usa la descarga directa.
     resolve_opts = {
         "quiet": True,
         "no_warnings": True,

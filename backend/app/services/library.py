@@ -186,12 +186,7 @@ def delete_track(track_id: int) -> bool:
         s.delete(t)
         s.flush()
         # Si el álbum se quedó sin pistas, borrarlo (y carátula)
-        if album_id:
-            remaining = s.exec(
-                select(Track).where(Track.album_id == album_id).limit(1)
-            ).first()
-            if not remaining:
-                _delete_album_record(s, album_id)
+        _delete_album_if_orphan(s, album_id)
         # Si el artista se quedó sin pistas, borrarlo
         _delete_artist_if_orphan(s, artist_id)
     _delete_file_safe(file_path)
@@ -203,6 +198,24 @@ def delete_track(track_id: int) -> bool:
             except OSError:
                 pass
     return True
+
+
+def _delete_album_if_orphan(s: Session, album_id: Optional[int]) -> None:
+    """Borra un álbum que ya no es el hogar de ninguna pista.
+
+    Una playlist no se borra nunca sola: sus pistas viven en album_tracks y
+    casi todas tienen otro álbum-hogar (o ninguno), así que "sin pistas por
+    album_id" no significa vacía. Antes, sacar o borrar la última pista
+    importada con ella se llevaba la playlist entera por delante.
+    """
+    if not album_id:
+        return
+    album = s.get(Album, album_id)
+    if album is None or (album.kind or "album") == "playlist":
+        return
+    remaining = s.exec(select(Track).where(Track.album_id == album_id).limit(1)).first()
+    if not remaining:
+        _delete_album_record(s, album_id)
 
 
 def _delete_album_record(s: Session, album_id: int) -> None:
@@ -413,15 +426,54 @@ def _edit_track(
                     s.delete(stale)
 
         # Limpiar álbum/artista huérfanos
-        for aid in (old_album_id,):
-            if aid and aid != t.album_id:
-                rem = s.exec(select(Track).where(Track.album_id == aid).limit(1)).first()
-                if not rem:
-                    _delete_album_record(s, aid)
+        if old_album_id and old_album_id != t.album_id:
+            _delete_album_if_orphan(s, old_album_id)
         if old_artist_id and old_artist_id != t.artist_id:
             _delete_artist_if_orphan(s, old_artist_id)
 
         return {"ok": True, "track_id": t.id, "file_path": t.file_path}
+
+
+# ─── Sacar una pista de una playlist/álbum ────────────────────
+
+
+def remove_track_from_album(album_id: int, track_id: int) -> dict:
+    """Saca la pista de la lista SIN borrar la canción de la biblioteca.
+
+    Si la lista era además su álbum-hogar (pistas importadas con la playlist),
+    la pista pasa a ser una canción suelta: se reubica el fichero y se
+    reescriben los tags, igual que al editarla.
+    """
+    with session_scope() as s:
+        t = s.get(Track, track_id)
+        if s.get(Album, album_id) is None or t is None:
+            return {"ok": False, "reason": "no encontrado"}
+        linked = s.get(AlbumTrack, (album_id, track_id)) is not None
+        is_home = t.album_id == album_id
+        if not linked and not is_home:
+            return {"ok": False, "reason": "la pista no está en esta lista"}
+        has_file = (settings.music_dir / t.file_path).is_file()
+
+    if is_home:
+        if has_file:
+            res = edit_track(track_id, album="")
+            if not res.get("ok"):
+                return res
+        else:
+            # Sin fichero no hay nada que mover ni etiquetar.
+            with session_scope() as s:
+                t = s.get(Track, track_id)
+                if t and t.album_id == album_id:
+                    t.album_id = None
+                    s.add(t)
+                    s.flush()
+                    _delete_album_if_orphan(s, album_id)
+
+    with session_scope() as s:
+        link = s.get(AlbumTrack, (album_id, track_id))
+        if link:
+            s.delete(link)
+    return {"ok": True}
 
 
 # ─── Renombrar/editar álbum ───────────────────────────────────
